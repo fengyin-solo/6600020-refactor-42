@@ -26,3 +26,18 @@ export interface Alarm {
   timestamp: number
   acknowledged: boolean
 }
+
+export interface ThresholdRule {
+  deviceId: string
+  registerName: string
+  warningThreshold: number
+  criticalThreshold: number
+  direction: 'above' | 'below'
+}
+
+export type HistoryPoint = { time: number[]; values: number[] }
+
+export interface RegisterDisplayFormat {
+  digits: number
+  booleanLabels?: [string, string]
+}

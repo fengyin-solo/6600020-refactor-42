@@ -4,10 +4,10 @@
     <div class="w-64 bg-gray-900 p-4 flex flex-col gap-3 border-r border-gray-800 overflow-y-auto">
       <h1 class="text-lg font-bold text-orange-400">Modbus 工业监控</h1>
       <div class="flex gap-2">
-        <button @click="startPoll" :disabled="store.isPolling" class="flex-1 bg-green-700 py-1.5 rounded text-xs hover:bg-green-600 disabled:opacity-50">
+        <button @click="store.startPoll()" :disabled="store.isPolling" class="flex-1 bg-green-700 py-1.5 rounded text-xs hover:bg-green-600 disabled:opacity-50">
           {{ store.isPolling ? '采集中...' : '开始采集' }}
         </button>
-        <button @click="stopPoll" :disabled="!store.isPolling" class="flex-1 bg-red-700 py-1.5 rounded text-xs hover:bg-red-600 disabled:opacity-50">
+        <button @click="store.stopPoll()" :disabled="!store.isPolling" class="flex-1 bg-red-700 py-1.5 rounded text-xs hover:bg-red-600 disabled:opacity-50">
           停止
         </button>
       </div>
@@ -43,14 +43,16 @@
     <div class="flex-1 flex flex-col gap-3 p-4 overflow-y-auto">
       <!-- Register Gauges -->
       <div class="grid grid-cols-4 gap-3">
-        <div v-for="d in store.devices" :key="d.id" v-for="r in d.registers" :k="r.address"
-          class="bg-gray-900 rounded-xl p-3">
-          <div class="text-xs text-gray-400">{{ d.name }}</div>
-          <div class="text-2xl font-bold" :class="d.online ? 'text-orange-400' : 'text-gray-600'">
-            {{ typeof r.value === 'number' ? r.value.toFixed(r.value > 100 ? 0 : 1) : r.value ? 'ON' : 'OFF' }}
+        <template v-for="d in store.devices" :key="d.id">
+          <div v-for="r in d.registers" :key="`${d.id}_${r.address}`"
+            class="bg-gray-900 rounded-xl p-3">
+            <div class="text-xs text-gray-400">{{ d.name }}</div>
+            <div class="text-2xl font-bold" :class="d.online ? 'text-orange-400' : 'text-gray-600'">
+              {{ formatRegisterValue(r) }}
+            </div>
+            <div class="text-xs text-gray-500">{{ r.name }} {{ r.unit }}</div>
           </div>
-          <div class="text-xs text-gray-500">{{ r.name }} {{ r.unit }}</div>
-        </div>
+        </template>
       </div>
 
       <!-- Chart -->
@@ -69,7 +71,7 @@
           :class="{ 'border-l-4 border-red-500': a.level === 'critical', 'border-l-4 border-yellow-500': a.level === 'warning' }">
           <span>{{ a.message }}</span>
           <div class="flex gap-2">
-            <span class="text-gray-500">{{ new Date(a.timestamp).toLocaleTimeString() }}</span>
+            <span class="text-gray-500">{{ formatAlarmTime(a.timestamp) }}</span>
             <button v-if="!a.acknowledged" @click="store.acknowledgeAlarm(a.id)" class="text-blue-400 hover:underline">确认</button>
           </div>
         </div>
@@ -81,21 +83,11 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted } from 'vue'
 import { useModbusStore } from './store/modbus'
+import { formatRegisterValue, formatAlarmTime } from './utils/format'
 import TrendChart from './components/TrendChart.vue'
 
 const store = useModbusStore()
-let timer: number | null = null
-
-function startPoll() {
-  store.isPolling = true
-  timer = window.setInterval(() => store.simulatePoll(), store.pollInterval)
-}
-
-function stopPoll() {
-  store.isPolling = false
-  if (timer) { clearInterval(timer); timer = null }
-}
 
 onMounted(() => store.initMockDevices())
-onUnmounted(() => stopPoll())
+onUnmounted(() => store.stopPoll())
 </script>

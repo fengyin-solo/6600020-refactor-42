@@ -17,10 +17,12 @@ use([CanvasRenderer, LineChart, GridComponent, TooltipComponent, LegendComponent
 
 const store = useModbusStore()
 
+const SERIES_COLORS = ['#f97316', '#22d3ee', '#a78bfa', '#34d399']
+
 const chartOption = computed<EChartsOption | null>(() => {
   const dev = store.selectedDevice
   if (!dev) return null
-  const colors = ['#f97316', '#22d3ee', '#a78bfa', '#34d399']
+
   const series: any[] = []
   dev.registers.forEach((reg, i) => {
     const key = `${dev.id}_${reg.address}`
@@ -31,17 +33,26 @@ const chartOption = computed<EChartsOption | null>(() => {
       type: 'line',
       showSymbol: false,
       smooth: true,
-      lineStyle: { color: colors[i % colors.length], width: 2 },
+      lineStyle: { color: SERIES_COLORS[i % SERIES_COLORS.length], width: 2 },
       data: hd.time.map((t, j) => [t, hd.values[j]])
     })
   })
+
   if (!series.length) return null
   return {
     tooltip: { trigger: 'axis' },
     legend: { textStyle: { color: '#999' }, top: 0 },
     grid: { left: 50, right: 20, top: 30, bottom: 25 },
-    xAxis: { type: 'value', axisLabel: { color: '#666', formatter: (v: number) => new Date(v).toLocaleTimeString() }, splitLine: { lineStyle: { color: '#1f2937' } } },
-    yAxis: { type: 'value', axisLabel: { color: '#666' }, splitLine: { lineStyle: { color: '#1f2937' } } },
+    xAxis: {
+      type: 'value',
+      axisLabel: { color: '#666', formatter: (v: number) => new Date(v).toLocaleTimeString() },
+      splitLine: { lineStyle: { color: '#1f2937' } }
+    },
+    yAxis: {
+      type: 'value',
+      axisLabel: { color: '#666' },
+      splitLine: { lineStyle: { color: '#1f2937' } }
+    },
     series
   }
 })

@@ -1,16 +1,27 @@
 import { ref, computed } from 'vue'
 import { defineStore } from 'pinia'
-import type { Device, Alarm, ModbusRegister } from '../types'
+import type { Device, ThresholdRule } from '../types'
+import { useHistoryBuffer } from '../composables/useHistoryBuffer'
+import { useAlarmEngine } from '../composables/useAlarmEngine'
+
+const DEFAULT_RULES: ThresholdRule[] = [
+  { deviceId: 'dev1', registerName: '温度', warningThreshold: 28, criticalThreshold: 30, direction: 'above' },
+]
 
 export const useModbusStore = defineStore('modbus', () => {
   const devices = ref<Device[]>([])
-  const alarms = ref<Alarm[]>([])
-  const historyData = ref<Record<string, { time: number[]; values: number[] }>>({})
   const isPolling = ref(false)
   const pollInterval = ref(1000)
   const selectedDevice = ref<Device | null>(null)
 
-  const criticalAlarms = computed(() => alarms.value.filter(a => a.level === 'critical' && !a.acknowledged))
+  const historyBuffer = useHistoryBuffer(100)
+  const alarmEngine = useAlarmEngine(DEFAULT_RULES)
+
+  let pollTimer: number | null = null
+
+  const criticalAlarms = computed(() =>
+    alarmEngine.alarms.value.filter(a => a.level === 'critical' && !a.acknowledged)
+  )
   const onlineDevices = computed(() => devices.value.filter(d => d.online))
 
   function initMockDevices() {
@@ -57,32 +68,37 @@ export const useModbusStore = defineStore('modbus', () => {
           const noise = (Math.random() - 0.5) * reg.value * 0.02
           reg.value = Math.round((reg.value + noise) * 100) / 100
           reg.updatedAt = Date.now()
+
           const key = `${dev.id}_${reg.address}`
-          if (!historyData.value[key]) historyData.value[key] = { time: [], values: [] }
-          historyData.value[key].time.push(Date.now())
-          historyData.value[key].values.push(reg.value)
-          if (historyData.value[key].time.length > 100) {
-            historyData.value[key].time.shift()
-            historyData.value[key].values.shift()
-          }
-          // Check thresholds
-          if (reg.name === '温度' && reg.value > 28) {
-            alarms.value.unshift({
-              id: `a_${Date.now()}`, deviceId: dev.id, register: reg.name,
-              message: `${dev.name} ${reg.name}超限: ${reg.value}${reg.unit}`,
-              level: reg.value > 30 ? 'critical' : 'warning',
-              timestamp: Date.now(), acknowledged: false
-            })
-          }
+          historyBuffer.push(key, Date.now(), reg.value)
+
+          alarmEngine.evaluate(dev.id, dev.name, reg)
         }
       }
     }
-    if (alarms.value.length > 50) alarms.value = alarms.value.slice(0, 50)
+  }
+
+  function startPoll() {
+    if (isPolling.value) return
+    isPolling.value = true
+    pollTimer = window.setInterval(() => simulatePoll(), pollInterval.value)
+  }
+
+  function stopPoll() {
+    isPolling.value = false
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null }
   }
 
   function acknowledgeAlarm(id: string) {
-    const a = alarms.value.find(a => a.id === id)
-    if (a) a.acknowledged = true
+    alarmEngine.acknowledgeAlarm(id)
+  }
+
+  function addAlarmRule(rule: ThresholdRule) {
+    alarmEngine.addRule(rule)
+  }
+
+  function removeAlarmRule(deviceId: string, registerName: string) {
+    alarmEngine.removeRule(deviceId, registerName)
   }
 
   function toggleDevice(id: string) {
@@ -91,8 +107,11 @@ export const useModbusStore = defineStore('modbus', () => {
   }
 
   return {
-    devices, alarms, historyData, isPolling, pollInterval, selectedDevice,
+    devices, isPolling, pollInterval, selectedDevice,
+    alarms: alarmEngine.alarms,
+    historyData: historyBuffer.buffers,
     criticalAlarms, onlineDevices,
-    initMockDevices, simulatePoll, acknowledgeAlarm, toggleDevice
+    initMockDevices, simulatePoll, startPoll, stopPoll,
+    acknowledgeAlarm, addAlarmRule, removeAlarmRule, toggleDevice,
   }
 })
